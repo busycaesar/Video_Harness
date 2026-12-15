@@ -9,13 +9,15 @@ the reel-specific behaviour comes first, then the shared rules.
   other cut, with the usual short beat at the join. Ranges play in source order.
 - **Framing per piece.** Kept pieces are split where a `screen` span starts or ends.
   - Stacked screen pieces (`screen_cam` set): `screen_focus` is cropped from the frame and
-    scaled to 1080 px wide at the bottom of the 0-1448 area. The webcam overlay, cropped around
+    scaled to 1080 px wide at the bottom of the 0-1640 area (`layout.picture_h`). The webcam overlay, cropped around
     `screen_cam_face_y`, fills the rest above it. Any part of the overlay inside the focus is
     filled with `layout.background`. A focus too tall to leave 480 px for the face stops the
     render.
   - Screen pieces without `screen_cam`: the whole frame is scaled to 1080 px wide, with its top
     edge at `layout.screen_top` (default 26% of the height).
-  - Camera pieces: a full-height crop centred on `focus_x`, scaled to fill 1080x1448 at the top.
+  - Camera pieces: a full-height crop centred on `focus_x`, scaled to fill 1080x1640 at the top.
+    `focus_spans` gives pieces that start inside a span their own crop centre, so an item shown
+    off to one side stays in frame.
   - Punch-ins are off by default.
 - **Speed.** `setpts` and `atempo` per piece, so picture and voice stay together and pitch is
   kept. Captions, the cut sheet and the reported length are all on the sped-up timeline.
@@ -24,16 +26,22 @@ the reel-specific behaviour comes first, then the shared rules.
   from a 720p source, so the only softness left is the source's own resolution.
 - **Length.** The plan and the render warn when the reel reaches `max_seconds` (59 by default);
   the pace warning is at 230 words per minute after speed-up.
-- **Captions.** Burned in by default: up to two lines of 24 characters. They sit in a band below
-  1448 px that no layout puts a face or a screen in, with their bottom edge at
-  `layout.caption_bottom` (87% of the height). They shrink if a line would be wider than 90% of
+- **Captions.** Burned in by default: up to two lines of 30 characters (`layout.caption_chars`)
+  at 3.2% of the frame height (`layout.caption_size`). They sit in a band below `picture_h`
+  (1640 px) that no layout puts a face or a screen in, with their bottom edge at
+  `layout.caption_bottom` (95.5% of the height). So the band takes about 15% of the frame, and
+  the picture the rest. Viewers find a taller band distracting. They shrink if a line would be wider than 90% of
   the frame. A jump between ranges, or a `caption_breaks` time, always starts a new caption,
   unless its time is in `caption_joins`.
 - **Complete thoughts.** The plan warns when a range starts or ends mid-sentence. That means the
   word before or after it has no end punctuation and less than 0.8 s of gap. Transcripts run
   sentences together, so read each warning and decide; don't trust the punctuation alone.
 - **Clip edges.** A clip never starts inside a word that was not picked. Clip ends keep their
-  natural tail, because transcripts often end a word before its last sound.
+  natural tail, because transcripts often end a word before its last sound. That extension does
+  not apply to times you set by hand: a `ranges` end, an `exact_cut` start or a `keep` edge is
+  used exactly. Put those where the audio has gone quiet, not at the transcript's word end, and
+  run `scripts/check_edges.py` after the render. It reports every edge where the voice is still
+  sounding just outside the clip, and where that sound stops.
 - **Files.** `captions.srt` is written too. Chapters are not produced.
 
 Most of the numbers below come from editors' and tool makers' published practice rather than a
@@ -131,6 +139,6 @@ short-form apps are widely measured to play at.
   characters, 1 to 7 seconds each, captions left up long enough to read, gaps under 0.3 s
   closed, two frames between captions. Lines don't break after a small word or inside a name.
 - **Burned in** (`"burn": true`, on by default for reels): white bold text with an outline of
-  8% of the font size and a soft shadow, centred, 4% of the frame height. Not together with an
+  8% of the font size and a soft shadow, centred, 3.2% of the frame height. Not together with an
   uploaded SRT on the same video.
 - **Names:** pass them to `transcribe.py --terms` and fix the rest with `"replace"`.

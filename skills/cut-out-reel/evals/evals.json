@@ -131,6 +131,37 @@
         "names what was left out",
         "re-transcribes the finished reel"
       ]
+    },
+    {
+      "name": "topic-intros",
+      "prompt": "Give me the table with a column saying if each line is an intro or a detail. Then use only the intros of topics 1, 3 and 7, plus the video's intro and outro, and make it sound proper.",
+      "expect": [
+        "table has five columns: number, time, words, reel length, role",
+        "every row is a complete sentence; split or merged rows instead of a sentence broken across rows",
+        "gives a numbered topic list with intro and full lengths",
+        "picks the intro rows of the chosen topics plus the video intro and outro",
+        "drops dangling clauses and connectors so each kept line sounds finished, and says which words went"
+      ]
+    },
+    {
+      "name": "finish-words",
+      "prompt": "The reel cuts me off before I finish some words, like Toronto. Fix it.",
+      "expect": [
+        "runs check_edges.py against the source and the manifest",
+        "moves range ends and exact_cut starts to where the sound stops, not to the transcript's word end",
+        "updates the matching word times in the transcript so captions agree",
+        "leaves edges flagged for fillers or words cut on purpose",
+        "re-renders, re-transcribes and runs the edge check again"
+      ]
+    },
+    {
+      "name": "smaller-captions",
+      "prompt": "The captions take too much of the screen. Lower them.",
+      "expect": [
+        "raises layout.picture_h and caption_bottom or shrinks caption_size",
+        "checks frames that captions don't cover the face or the item shown",
+        "keeps the crop on the item with focus_spans where needed"
+      ]
     }
   ]
 }

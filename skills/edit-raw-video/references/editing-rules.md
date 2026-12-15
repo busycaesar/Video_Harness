@@ -32,6 +32,11 @@ The smooth preset also checks the combined quiet handles after all planned remov
   early. Every cut-out point moves forward until the audio has been quiet (the room's noise
   floor plus 6 dB) for 30 ms, up to 250 ms; every cut-in point moves back the same way, up to
   200 ms, and never closer than 100 ms before the word. Edges never move into a word.
+- **Every word finishes.** That extension applies to cuts found from the transcript. An
+  `exact_cut` or `keep` time is used as written, so put it where the audio is quiet, not at the
+  transcript's word end: long vowels and soft endings ("Toronto", "monitors") sound on for up to
+  200 ms after it. `scripts/check_edges.py` reports any edge where the voice continues just
+  outside the kept audio, and where it stops.
 - **By eye.** Black frames and shot changes are detected once. A title card inside a removed
   gap goes entirely; a shot change within half a second of a kept edge moves the edge past it,
   so no stray frames of a card or another angle flash by.

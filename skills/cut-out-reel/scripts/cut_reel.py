@@ -18,7 +18,11 @@ reel.json (the agent writes it; every key except "video" and "ranges" is optiona
   "screen_focus": [0.27, 0.07, 0.46, 0.55],  # stacked: the part of the screen to show (x, y, w, h);
                                         # the edges and the overlay are cut, the centre is enlarged
   "screen_cam_face_y": 0.38,            # stacked: vertical centre of the face inside the overlay
-  "layout": {"screen_top": 0.26, "background": "0x0b0d10", "caption_bottom": 0.87},  # captions sit in the band below 1448 px,
+  "layout": {"screen_top": 0.26, "background": "0x0b0d10",
+             "picture_h": 1640,         # camera crop / stack fills 0-1640 px; captions in the band below
+             "caption_bottom": 0.955,   # bottom edge of the captions, fraction of the height
+             "caption_size": 0.032,     # font size, fraction of the height
+             "caption_chars": 30},      # characters per line, up to two lines
   "style": "smooth",                    # or "youtube", "tight" (fast, social) or "podcast" (gentle, no punch-ins)
   "pauses": {"max": 0.5},               # override the style's pause limit
   "fillers": ["um", "uh", "er", "erm", "hmm"],
@@ -33,12 +37,14 @@ reel.json (the agent writes it; every key except "video" and "ranges" is optiona
   "punch_in": 0,                        # off by default for reels; camera parts only
   "format": "vertical",                 # always vertical (1080x1920) for a reel
   "focus_x": 0.5,                       # camera parts: horizontal centre of the speaker, 0 to 1
+  "focus_spans": [[147.9, 157.5, 0.70]],  # camera parts: a different crop centre for pieces starting
+                                        # in [start, end), so an object shown off-centre stays in frame
   "captions": {"srt": true, "burn": true},
   "audio": {"denoise": true, "lufs": -14}
 }
 Times (ranges, screen, cut, keep) are in the original video. Words outside "ranges" are dropped,
 so the reel plays the ranges in source order with the usual tightening inside each one.
-Camera parts are a steady 9:16 crop on "focus_x". Screen parts show the whole source frame fitted
+Camera parts are a steady crop on "focus_x" (or "focus_spans") that fills the picture area. Screen parts show the whole source frame fitted
 to the width; with "screen_cam" they are a stack instead: the webcam overlay enlarged on top, the
 "screen_focus" part of the screen enlarged below it, captions underneath. Captions sit low in the
 frame on every layout so they never cover the face.
@@ -629,11 +635,11 @@ def font(size):
     return ImageFont.load_default(size)
 
 
-def burn_overlays(events, out_w, out_h, length, tmp, caption_bottom=0.87):
+def burn_overlays(events, out_w, out_h, length, tmp, caption_bottom=0.955, caption_size=0.032, caption_chars=30):
     """Transparent PNG per caption plus an ffmpeg concat list with the timing."""
     Image, ImageDraw, _ = load_pillow()
     vertical = out_h > out_w
-    size = int(out_h * (0.04 if vertical else 0.042))
+    size = int(out_h * (caption_size if vertical else 0.042))
     f = font(size)
     bottom = out_h * (caption_bottom if vertical else 0.92)  # vertical: below the screen and the face
     stroke = max(2, int(size * 0.08))
@@ -644,7 +650,7 @@ def burn_overlays(events, out_w, out_h, length, tmp, caption_bottom=0.87):
             listing.append(("cap-blank.png", s - t))
         img = Image.new("RGBA", (out_w, out_h), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
-        lines = split_lines(text, 24 if vertical else 42)
+        lines = split_lines(text, caption_chars if vertical else 42)
         fs = f
         widest = max(d.textlength(ln, font=f) for ln in lines)
         if widest > out_w * 0.9:  # never wider than the frame
@@ -671,8 +677,12 @@ def burn_overlays(events, out_w, out_h, length, tmp, caption_bottom=0.87):
 
 # ---------- render ----------
 
-STACK_H = 1448         # stacked layout: face cam on top, screen focus below, together 0-1448; captions below
-CAMERA_H = 1448        # camera layout: crop fills 0-1448, captions below; the face is never captioned
+PICTURE_H = 1640       # camera crop, or face cam + screen focus, fill 0-1640; the caption band is below
+                       # (about 15% of the frame), so the face and the items shown are never captioned
+
+
+def picture_h(spec):
+    return int(spec.get("layout", {}).get("picture_h", PICTURE_H)) // 2 * 2
 
 
 def frame_filter(spec, src_w, src_h, zoom, mode="camera", n=0):
@@ -684,7 +694,7 @@ def frame_filter(spec, src_w, src_h, zoom, mode="camera", n=0):
         sw, sh_src = int(fw * src_w) // 2 * 2, int(fh * src_h) // 2 * 2
         sx, sy = int(fx * src_w), int(fy * src_h)
         sh = int(sh_src * ow / sw) // 2 * 2                       # screen pane height at full width
-        cam_h = (STACK_H - sh) // 2 * 2                           # the face cam gets the rest
+        cam_h = (picture_h(spec) - sh) // 2 * 2                           # the face cam gets the rest
         if cam_h < 480:
             sys.exit(f"screen_focus is too tall for the stack ({sh} px); make it wider or shorter")
         cw = int(w * src_w) // 2 * 2
@@ -712,7 +722,7 @@ def frame_filter(spec, src_w, src_h, zoom, mode="camera", n=0):
     if spec.get("format", "vertical") == "vertical":  # camera: a crop that fills the top, captions below it
         ow, oh = VERTICAL
         bg = spec.get("layout", {}).get("background", "0x0b0d10")
-        ph = CAMERA_H
+        ph = picture_h(spec)
         ch = int(src_h / zoom) // 2 * 2
         cw = int(ch * ow / ph) // 2 * 2
         x = int(min(max(float(spec.get("focus_x", 0.5)) * src_w - cw / 2, 0), src_w - cw))
@@ -766,6 +776,15 @@ def split_for_framing(spans, zooms, spec):
     return pieces
 
 
+def focus_at(spec, t):
+    """Camera crop centre for a piece starting at source time t: the first "focus_spans" entry
+    [start, end, focus_x] that holds t, otherwise "focus_x"."""
+    for a, b, x in spec.get("focus_spans", []):
+        if float(a) - 0.05 <= t < float(b):
+            return float(x)
+    return float(spec.get("focus_x", 0.5))
+
+
 def render_chunks(spec, src, spans, zooms, src_w, src_h, fps, tmp, chunk=60):
     """One ffmpeg pass per group of pieces (trim and concat in a single filter graph):
     frame-exact, so sound and picture stay together however many cuts there are."""
@@ -786,7 +805,7 @@ def render_chunks(spec, src, spans, zooms, src_w, src_h, fps, tmp, chunk=60):
             od = frames / fps
             graph.append(f"[0:v]trim=start={s:.6f}:end={e:.6f},setpts=(PTS-STARTPTS)/{speed:.4f},fps={fps:.6f},"
                          f"tpad=stop_mode=clone:stop=2,trim=end_frame={frames},setpts=PTS-STARTPTS,"
-                         f"{frame_filter(spec, src_w, src_h, 1.0 if mode == 'screen' else pieces[i][2], mode, n)}[v{n}]")
+                         f"{frame_filter(dict(spec, focus_x=focus_at(spec, spans[i][0])), src_w, src_h, 1.0 if mode == 'screen' else pieces[i][2], mode, n)}[v{n}]")
             tempo = f",atempo={speed:.4f}" if speed != 1.0 else ""
             graph.append(f"[0:a]atrim=start={s:.6f}:end={e:.6f},asetpts=PTS-STARTPTS,"
                          f"afade=t=in:d=0.004,afade=t=out:st={max(0, d - 0.004):.4f}:d=0.004{tempo},"
@@ -997,7 +1016,9 @@ def main():
         cmd = ["ffmpeg", "-y", "-hide_banner", "-nostats", "-i", joined]
         if burn:
             lst = burn_overlays(events, out_w, out_h, reel_len, tmp,
-                                float(spec.get("layout", {}).get("caption_bottom", 0.87)))
+                                float(spec.get("layout", {}).get("caption_bottom", 0.955)),
+                                float(spec.get("layout", {}).get("caption_size", 0.032)),
+                                int(spec.get("layout", {}).get("caption_chars", 30)))
             cmd += ["-f", "concat", "-safe", "0", "-i", lst, "-filter_complex",
                     f"[1:v]fps={fps:.6f},format=yuva420p[c];[0:v][c]overlay=0:0:format=yuv420:eof_action=pass,"
                     f"format=yuv420p[v];[0:a]{','.join(chain)},aresample=48000[a]", "-map", "[v]", "-map", "[a]"]

@@ -2,7 +2,7 @@
 name: video-editing-skill
 description: Edit an attached talking-head recording, course lesson, or narrated demo into a finished local video. Select natural takes, follow spoken edit cues, and tighten narration while preserving meaningful screen-share actions and the full walkthrough. Use when given a video to edit or a previous cut to refine.
 metadata:
-  version: 1.2.0
+  version: 1.3.0
 license: MIT
 ---
 
@@ -38,6 +38,7 @@ Read the whole transcript. Use it to locate candidates, then compare their audio
 - **Restarts and pronunciation.** Look inside sentences as well as across them. When the speaker corrects a word or starts a phrase over, keep the second, corrected delivery and its continuation. Splice at the shared grammatical boundary. For “this system sits inside the dot Claude, inside the dot Claude directory,” the result should be “this system sits inside the dot Claude directory.” Verify the spoken take using isolated playback or acoustic inspection. A spelling fix only affects captions. Preserve intentional emphasis.
 - **Repeated explanations.** Compare passages by meaning, including repeats several minutes apart. Keep the clearest complete explanation and the strongest closing statement. Preserve unique examples, caveats and context from the other passage when they add something. Check the join for dangling references or transitions. If two versions differ in substance and the distinction is uncertain, preserve the distinct information and proceed. For a requested script review, supply a timestamped reading script and quote the competing lines with a recommendation. Pause if the user wants to choose.
 - **Fillers.** Outside protected visual action, remove audible standalone “uh,” “um,” “ah,” elongated variants, and hesitation sounds between words. A transcript often drops these or assigns the sound to an adjacent word. Recheck suspect gaps and restarts using short audio excerpts, word timings and the waveform. Preserve soft consonants, word tails, affirmative “mm-hmm,” and habit words that carry meaning.
+- **Let the speaker finish every word.** Never cut before the last sound of a kept word has finished, and never start a clip after the first sound of its first word. Transcribers end words 50 to 200 ms early, most of all on long vowels and soft endings ("Toronto", "windows", "monitors"), so a cut start taken from the transcript's word end can clip the word. The renderer extends cut-out points to the quiet, but `exact_cut` and `keep` times are used exactly as written. Before choosing one, look at the audio and set it where the sound has stopped. When you move it, correct that word's time in the transcript so the captions agree.
 - **Pacing.** Aim for one sentence flowing into the next. Preserve the time needed to see a demo action, read a question card, or understand a deliberate pause.
 
 ## Plan, render and check the joins
@@ -53,7 +54,13 @@ Between these commands, review the plan internally, including each possible reta
 
 The smooth preset measures quiet on both sides of **every planned join**, including the first. It trims the combined quiet to a brief beat on frame boundaries, retaining speech edges and protected time. Captions, chapters and picture use the resulting timeline. For an already-edited input, inspect its existing cuts and interior dead air too. Mark verified residual gaps with `exact_cut`. Use short audio fades to prevent clicks.
 
-Check the opening, transitions, corrected names, examples, and sign-off **in sequence**. Compare the final timeline against the visual walkthrough map. Verify each protected silent or filler-bearing scroll, cursor demonstration, and later section is present in order. On revisions, restore missing footage from the source and inspect both joins around the restored span. Check that spoken edit cues and their intended removals are gone. Inspect the biggest joins in `cuts.jpg` for flashes or abrupt framing, and check `manifest.json` for warnings. If a splice still sounds like two clips waiting on each other, tighten the quiet tail and lead-in together. If a consonant is clipped, restore its audio. Correct the source-time decision and re-render. Verify the final MP4 decodes and its audio and video durations agree within a frame. Return the finished video, runtime, and any meaningful editorial uncertainty.
+Check the opening, transitions, corrected names, examples, and sign-off **in sequence**. Compare the final timeline against the visual walkthrough map. Verify each protected silent or filler-bearing scroll, cursor demonstration, and later section is present in order. On revisions, restore missing footage from the source and inspect both joins around the restored span. Check that spoken edit cues and their intended removals are gone. Inspect the biggest joins in `cuts.jpg` for flashes or abrupt framing, and check `manifest.json` for warnings. If a splice still sounds like two clips waiting on each other, tighten the quiet tail and lead-in together. If a consonant or word ending is clipped, restore its audio. After every render, check every join against the source:
+
+```bash
+python3 scripts/check_edges.py VIDEO EDITED/manifest.json --transcript WORK/transcript.json
+```
+
+It lists each edge where the voice is still sounding just outside the kept audio, and where that sound stops. Move the edge if it's a kept word. Leave it if it's a filler, breath or word removed on purpose. Correct the source-time decision and re-render. Verify the final MP4 decodes and its audio and video durations agree within a frame. Return the finished video, runtime, and any meaningful editorial uncertainty.
 
 ## Optional delivery
 
